@@ -38,7 +38,7 @@ export async function onRequest(context) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
 
-  let status = 0, body = "";
+  let status = 0, body = "", finalUrl = "", redirected = false;
   try {
     const res = await fetch(upstream, {
       signal: controller.signal,
@@ -47,10 +47,19 @@ export async function onRequest(context) {
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
           "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Accept": "application/json",
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "en-US,en;q=0.9",
+        // Look like a real browsing session: clear the age gate and come "from"
+        // the game's own store page. Without these Steam redirects a bare
+        // datacenter request to its storefront homepage (HTTP 200, HTML).
+        "Referer": "https://store.steampowered.com/app/" + appid + "/",
+        "Cookie": "birthtime=568022401; lastagecheckage=1-January-1988; " +
+                  "mature_content=1; wants_mature_content=1; Steam_Language=english",
       },
     });
     status = res.status;
+    finalUrl = res.url || "";
+    redirected = !!res.redirected;
     body = await res.text();
   } catch (err) {
     clearTimeout(timer);
@@ -59,11 +68,13 @@ export async function onRequest(context) {
   clearTimeout(timer);
 
   // Debug mode: report exactly what Steam gave Cloudflare, so we can see whether
-  // the IP approach works. Never cached.
+  // the IP approach works and whether we're being redirected. Never cached.
   if (debug) {
     return json({
       debug: true,
       upstream_status: status,
+      redirected: redirected,
+      final_url: finalUrl,
       looks_json: /^\s*\{/.test(body),
       first_200_chars: body.slice(0, 200),
     });
