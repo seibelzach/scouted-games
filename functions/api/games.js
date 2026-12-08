@@ -13,6 +13,7 @@ const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRJHp6pQ_DWusfH
 const COL = {
   rawg: 1, steam: 2, date: 4, game: 5, platforms: 6, store: 7,
   ea: 8, port: 9, price: 10, steamRating: 11, critic: 12, hours: 13,
+  storeUrl: 19,                  // T — store link extracted from the title hyperlink (non-Steam stores)
   discount: 21, origPrice: 22,   // V, W — from the Steam price refresh
   gameScore: 14, ghostScore: 15, genres: 16, tags: 17, cover: 18
 };
@@ -103,7 +104,13 @@ function shape(rows) {
 
     const steam = (r[COL.steam] || '').trim();
     const hasSteam = /^\d+$/.test(steam);
-    const url = hasSteam ? 'https://store.steampowered.com/app/' + steam + '/' : '';
+    // Steam games get a canonical store URL from the appid. Everything else
+    // (PlayStation, Xbox, Nintendo, Epic-only, …) falls back to the link the
+    // sheet carries in column T, extracted from the title cell's hyperlink.
+    const storeUrl = (r[COL.storeUrl] || '').trim();
+    const url = hasSteam
+      ? 'https://store.steampowered.com/app/' + steam + '/'
+      : (/^https?:\/\//i.test(storeUrl) ? storeUrl : '');
 
     out.push({
       game: name,
