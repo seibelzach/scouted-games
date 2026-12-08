@@ -516,11 +516,13 @@
     return true;
   }
 
-  function passes(g) {
+  // Everything except the Subgenre filter. Used both by passes() and to count how
+  // many games each subgenre would yield under the OTHER active filters, so the
+  // number next to a tag always equals what actually appears when you check it.
+  function passesExceptSubgenre(g) {
     if (state.q && (!window.ScoutedSearch || ScoutedSearch.score(g.game, state.q) <= 0)) return false;
     if (state.platform !== "all" && !platformFamilies(g.platforms).includes(state.platform)) return false;
     if (state.genre !== "all" && !hasGenre(g, state.genre)) return false;
-    if (!hasAnySubgenre(g)) return false;
     if (!passesPrice(g)) return false;
     if (!passesLength(g)) return false;
     if (state.port === "only" && !g.port) return false;
@@ -534,6 +536,10 @@
       if (state.month !== "all" && g.month !== Number(state.month)) return false;
     }
     return true;
+  }
+
+  function passes(g) {
+    return passesExceptSubgenre(g) && hasAnySubgenre(g);
   }
 
   function render() {
@@ -585,6 +591,9 @@
     }
     if (wantTbd && tbd.length) parts.push(tbd.length + " TBD");
     meta.textContent = (parts.join(" · ") || "0 games") + stamp;
+
+    // Keep the per-tag counts (and zero-hiding) in step with the other filters.
+    if (sgBox.querySelector(".sg-item")) refreshSubgenreCounts();
   }
 
   // ---- year dropdown (auto-enable years that have data) --------------
@@ -626,17 +635,37 @@
     const sel = new Set(state.subgenres.map(s => s.toLowerCase()));
     return gameTags(g).some(x => sel.has(x.toLowerCase()));
   }
-  // Build the checkbox list from tags actually present, minus the stoplist, A->Z,
-  // each with a count of how many games carry it. Checked state follows state.subgenres.
+  // Tags that are also a main genre (Action, RPG, Strategy, …) are noise in the
+  // Subgenre list — the Genre dropdown already covers them. Derive the exclusion
+  // set straight from the genres present in the data so the two stay in sync.
+  function excludedTagKeys() {
+    const ex = new Set(TAG_STOPLIST);
+    ALL.forEach(g => gameGenres(g).forEach(x => ex.add(x.toLowerCase())));
+    return ex;
+  }
+  // Count, for each tag, how many games would show if that tag alone were checked,
+  // under all the OTHER active filters. This is the number the user sees, and it
+  // matches the result set exactly.
+  function subgenreCounts() {
+    const counts = new Map();   // lowercase -> n
+    ALL.filter(passesExceptSubgenre).forEach(g => gameTags(g).forEach(x => {
+      const k = x.toLowerCase();
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }));
+    return counts;
+  }
+  // Build the checkbox list once from every tag present (minus genres + stoplist),
+  // A->Z. Counts and zero-hiding are applied by refreshSubgenreCounts afterward, so
+  // the list of names is stable while numbers track the current filters live.
   function buildSubgenres() {
-    const counts = new Map();   // lowercase -> { display, n }
+    const ex = excludedTagKeys();
+    const names = new Map();   // lowercase -> display spelling (first seen)
     ALL.forEach(g => gameTags(g).forEach(x => {
       const k = x.toLowerCase();
-      if (TAG_STOPLIST.has(k)) return;
-      const e = counts.get(k);
-      if (e) e.n++; else counts.set(k, { display: x, n: 1 });
+      if (ex.has(k)) return;
+      if (!names.has(k)) names.set(k, x);
     }));
-    const items = [...counts.values()].sort((a, b) => a.display.localeCompare(b.display));
+    const items = [...names.values()].sort((a, b) => a.localeCompare(b));
 
     if (!items.length) {
       sgSearch.style.display = "none";
@@ -646,22 +675,39 @@
     }
     sgSearch.style.display = "";
     const sel = new Set(state.subgenres.map(s => s.toLowerCase()));
-    sgBox.innerHTML = items.map(it => {
-      const on = sel.has(it.display.toLowerCase());
+    sgBox.innerHTML = items.map(name => {
+      const on = sel.has(name.toLowerCase());
       return '<label class="sg-item' + (on ? " checked" : "") + '">' +
-               '<input type="checkbox" value="' + esc(it.display) + '"' + (on ? " checked" : "") + '>' +
-               '<span class="sg-name">' + esc(it.display) + '</span>' +
-               '<span class="sg-count">' + it.n + '</span></label>';
+               '<input type="checkbox" value="' + esc(name) + '"' + (on ? " checked" : "") + '>' +
+               '<span class="sg-name">' + esc(name) + '</span>' +
+               '<span class="sg-count">0</span></label>';
     }).join("");
-    // Re-apply any active in-box search filter to the freshly built list.
-    filterSgList();
+    refreshSubgenreCounts();   // fill in real counts + hide zero-count tags
     updateSgClear();
+  }
+  // Update the number beside each tag and hide tags with no matches under the
+  // current filters (but keep a checked tag visible so it can be unchecked).
+  function refreshSubgenreCounts() {
+    const counts = subgenreCounts();
+    const sel = new Set(state.subgenres.map(s => s.toLowerCase()));
+    sgBox.querySelectorAll(".sg-item").forEach(it => {
+      const cb = it.querySelector('input[type="checkbox"]');
+      if (!cb) return;
+      const k = cb.value.toLowerCase();
+      const n = counts.get(k) || 0;
+      const cnt = it.querySelector(".sg-count");
+      if (cnt) cnt.textContent = n;
+      it.dataset.zero = (n === 0 && !sel.has(k)) ? "1" : "";
+    });
+    filterSgList();
   }
   function filterSgList() {
     const q = (sgSearch.value || "").trim().toLowerCase();
     sgBox.querySelectorAll(".sg-item").forEach(it => {
       const name = it.querySelector(".sg-name").textContent.toLowerCase();
-      it.style.display = (!q || name.indexOf(q) !== -1) ? "" : "none";
+      const matchesSearch = !q || name.indexOf(q) !== -1;
+      const hidden = it.dataset.zero === "1";
+      it.style.display = (matchesSearch && !hidden) ? "" : "none";
     });
   }
   function updateSgClear() {
@@ -720,11 +766,13 @@
     }
     const sgp = p.get("subgenre");
     if (sgp) {
-      // Map requested tags to the display spellings actually present (case-insensitive).
+      // Map requested tags to the display spellings actually present (case-insensitive),
+      // skipping any that are stoplisted or double as a main genre.
+      const ex = excludedTagKeys();
       const disp = new Map();
       ALL.forEach(g => gameTags(g).forEach(x => {
         const k = x.toLowerCase();
-        if (!TAG_STOPLIST.has(k) && !disp.has(k)) disp.set(k, x);
+        if (!ex.has(k) && !disp.has(k)) disp.set(k, x);
       }));
       state.subgenres = sgp.split(",").map(s => s.trim().toLowerCase()).filter(Boolean)
         .filter(k => disp.has(k)).map(k => disp.get(k));
