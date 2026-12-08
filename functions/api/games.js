@@ -11,11 +11,13 @@ const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRJHp6pQ_DWusfH
 
 // Column positions in the published CSV (0 = first column).
 const COL = {
-  rawg: 1, steam: 2, date: 4, game: 5, platforms: 6, store: 7,
-  ea: 8, port: 9, price: 10, steamRating: 11, critic: 12, hours: 13,
-  storeUrl: 20,                  // U — "Store Link" extracted from the title hyperlink (non-Steam stores)
-  discount: 21, origPrice: 22,   // V, W — from the Steam price refresh
-  gameScore: 14, ghostScore: 15, genres: 16, tags: 17, cover: 18
+  rawg: 1, steam: 2, date: 4, game: 5, platforms: 6,
+  vr: 7,                         // H — "VR" (Yes/No), inserted left of the store column
+  store: 8,
+  ea: 9, port: 10, price: 11, steamRating: 12, critic: 13, hours: 14,
+  storeUrl: 21,                  // V — "Store Link" extracted from the title hyperlink (non-Steam stores)
+  discount: 22, origPrice: 23,   // W, X — from the Steam price refresh
+  gameScore: 15, ghostScore: 16, genres: 17, tags: 18, cover: 19
 };
 
 // This feed is the 2026 tab. When more year tabs are wired in, each gets
@@ -124,6 +126,8 @@ function shape(rows) {
       official: official != null,
       ea: /^yes$/i.test((r[COL.ea] || '').trim()),
       port: /^yes$/i.test((r[COL.port] || '').trim()),
+      vr: /^yes$/i.test((r[COL.vr] || '').trim()),   // col H — surfaces as a VR platform filter
+
       genres: (r[COL.genres] || '').trim(),
       tags: (r[COL.tags] || '').trim(),          // col R — community tags (site "Subgenre")
       cover: (r[COL.cover] || '').trim(),
