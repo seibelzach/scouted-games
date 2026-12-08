@@ -354,6 +354,12 @@
     if (bareAll) BARE_ALL.forEach(n => hit.add(n));
     return PLATFORM_FAMILIES.map(f => f[0]).filter(n => hit.has(n));
   }
+  // A game's platform families, with VR added when the sheet's VR column (col H) is Yes.
+  function gameFamilies(g) {
+    const fams = platformFamilies(g.platforms);
+    if (g && g.vr && !fams.includes("VR")) fams.push("VR");
+    return fams;
+  }
   const isFree = p => !p || /^free$/i.test(p.trim());
 
   // ---- rolling release window ---------------------------------------
@@ -405,8 +411,9 @@
   }
   function platHTML(g) {
     const plats = splitPlatforms(g.platforms).map(p => '<span class="ptag">' + esc(p) + '</span>').join("");
+    const vr = g.vr ? '<span class="ptag">VR</span>' : "";
     const flags = (g.ea ? '<span class="ptag">EA</span>' : "") + (g.port ? '<span class="ptag">Port</span>' : "");
-    return plats + flags;
+    return plats + vr + flags;
   }
   // A game is "on sale" only when Steam gave us a discount AND a distinct list price.
   function onSale(g) {
@@ -521,7 +528,7 @@
   // number next to a tag always equals what actually appears when you check it.
   function passesExceptSubgenre(g) {
     if (state.q && (!window.ScoutedSearch || ScoutedSearch.score(g.game, state.q) <= 0)) return false;
-    if (state.platform !== "all" && !platformFamilies(g.platforms).includes(state.platform)) return false;
+    if (state.platform !== "all" && !gameFamilies(g).includes(state.platform)) return false;
     if (state.genre !== "all" && !hasGenre(g, state.genre)) return false;
     if (!passesPrice(g)) return false;
     if (!passesLength(g)) return false;
@@ -718,15 +725,21 @@
 
   function buildPlatforms() {
     const present = new Set();
-    ALL.forEach(g => platformFamilies(g.platforms).forEach(f => present.add(f)));
+    ALL.forEach(g => gameFamilies(g).forEach(f => present.add(f)));
     let html = '<option value="all">All platforms</option>';
     PLATFORM_FAMILIES.forEach(([name]) => {
-      // VR is parked for now: show it, but disabled and labelled, so people know it's planned.
-      if (name === "VR") { html += '<option value="VR" disabled>VR (coming soon)</option>'; return; }
+      // VR is live once any game is flagged VR; until then it shows as "coming soon".
+      if (name === "VR") {
+        html += present.has("VR")
+          ? '<option value="VR">VR</option>'
+          : '<option value="VR" disabled>VR (coming soon)</option>';
+        return;
+      }
       if (present.has(name)) html += '<option value="' + name + '">' + name + '</option>';
     });
     selPlatform.innerHTML = html;
-    selPlatform.value = state.platform === "VR" ? "all" : state.platform;
+    // Keep a VR selection only if VR is actually live; otherwise fall back to All.
+    selPlatform.value = (state.platform === "VR" && !present.has("VR")) ? "all" : state.platform;
   }
 
   function buildYears() {
