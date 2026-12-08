@@ -118,6 +118,7 @@ function shape(rows) {
       ea: /^yes$/i.test((r[COL.ea] || '').trim()),
       port: /^yes$/i.test((r[COL.port] || '').trim()),
       genres: (r[COL.genres] || '').trim(),
+      tags: (r[COL.tags] || '').trim(),          // col R — community tags (site "Subgenre")
       cover: (r[COL.cover] || '').trim(),
       hours: num(r[COL.hours]),      // Hours of Content (col N); null when TBD/blank
       discount: num(r[COL.discount]) || 0,      // % off (col V), 0 when not on sale
