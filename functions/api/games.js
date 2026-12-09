@@ -11,13 +11,14 @@ const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRJHp6pQ_DWusfH
 
 // Column positions in the published CSV (0 = first column).
 const COL = {
-  rawg: 1, steam: 2, date: 4, game: 5, platforms: 6,
+  ocId: 1, steam: 2, date: 4, game: 5, platforms: 6,
   vr: 7,                         // H — "VR" (Yes/No), inserted left of the store column
   store: 8,
   ea: 9, port: 10, price: 11, steamRating: 12, critic: 13, hours: 14,
   storeUrl: 21,                  // V — "Store Link" extracted from the title hyperlink (non-Steam stores)
   discount: 22, origPrice: 23,   // W, X — from the Steam price refresh
-  gameScore: 15, ghostScore: 16, genres: 17, tags: 18, cover: 19
+  gameScore: 15, ghostScore: 16, genres: 17, tags: 18, cover: 19,
+  ocUrl: 26                      // AA — OpenCritic page URL (for attribution link on the critic score)
 };
 
 // This feed is the 2026 tab. When more year tabs are wired in, each gets
@@ -131,9 +132,10 @@ function shape(rows) {
       genres: (r[COL.genres] || '').trim(),
       tags: (r[COL.tags] || '').trim(),          // col R — community tags (site "Subgenre")
       cover: (r[COL.cover] || '').trim(),
-      hours: num(r[COL.hours]),      // Hours of Content (col N); null when TBD/blank
-      discount: num(r[COL.discount]) || 0,      // % off (col V), 0 when not on sale
-      origPrice: (r[COL.origPrice] || '').trim(),  // list price (col W)
+      ocUrl: (r[COL.ocUrl] || '').trim(),       // col AA — OpenCritic page (attribution link for the critic score)
+      hours: num(r[COL.hours]),      // Hours of Content (col O); null when TBD/blank
+      discount: num(r[COL.discount]) || 0,      // % off (col W), 0 when not on sale
+      origPrice: (r[COL.origPrice] || '').trim(),  // list price (col X)
       steam: hasSteam ? steam : '',
       stores: storesOf(r[COL.store]),
       url
